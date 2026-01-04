@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>減法小幫手 - 棒形圖教學工具</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            background-color: #f9fafb;
+        }
+        /* Custom animations */
+        @keyframes bounce {
+            0%, 100% { transform: translateY(-25%); animation-timing-function: cubic-bezier(0.8,0,1,1); }
+            50% { transform: translateY(0); animation-timing-function: cubic-bezier(0,0,0.2,1); }
+        }
+        .animate-bounce { animation: bounce 1s infinite; }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .animate-in { animation: fadeIn 0.5s ease-out; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- Icons (Replaced Lucide-react with inline SVGs) ---
+        const IconBase = ({ children, size = 24, className = "", ...props }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+                {...props}
+            >
+                {children}
+            </svg>
+        );
+
+        const Minus = (props) => <IconBase {...props}><path d="M5 12h14"/></IconBase>;
+        const ArrowRight = (props) => <IconBase {...props}><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></IconBase>;
+        const RotateCcw = (props) => <IconBase {...props}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 12"/></IconBase>;
+        const Check = (props) => <IconBase {...props}><polyline points="20 6 9 17 4 12"/></IconBase>;
+        const X = (props) => <IconBase {...props}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></IconBase>;
+        const Info = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></IconBase>;
+        const Home = (props) => <IconBase {...props}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></IconBase>;
+        const Settings = (props) => <IconBase {...props}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.47a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.35a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></IconBase>;
+        const User = (props) => <IconBase {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></IconBase>;
+
+        // --- Main Component ---
+        const SubtractionTool = () => {
+            // 題目資料庫 (標準模式用)
+            const standardProblems = [
+                {
+                id: 1,
+                title: "雪櫃裡的雪條",
+                itemParams: { name: "雪條", icon: "🍦", color: "bg-blue-100", border: "border-blue-400" },
+                total: 8,
+                subtractTarget: 3,
+                unit: "支"
+                },
+                {
+                id: 2,
+                title: "停車場的車",
+                itemParams: { name: "汽車", icon: "🚗", color: "bg-yellow-100", border: "border-yellow-400" },
+                total: 10,
+                subtractTarget: 4,
+                unit: "輛"
+                },
+                {
+                id: 3,
+                title: "樹上的蘋果",
+                itemParams: { name: "蘋果", icon: "🍎", color: "bg-red-100", border: "border-red-400" },
+                total: 15,
+                subtractTarget: 6,
+                unit: "個"
+                }
+            ];
+
+            // 狀態管理
+            const [userName, setUserName] = useState("");
+            const [isHome, setIsHome] = useState(true);
+            const [mode, setMode] = useState("standard"); // 'standard' | 'custom_setup' | 'playing'
+            
+            // 練習相關狀態
+            const [currentProblemIdx, setCurrentProblemIdx] = useState(0);
+            const [customProblem, setCustomProblem] = useState(null); 
+            const [itemsStatus, setItemsStatus] = useState([]); 
+            const [showAbstractOverlay, setShowAbstractOverlay] = useState(false);
+            const [showNumberBond, setShowNumberBond] = useState(false);
+            const [feedback, setFeedback] = useState("");
+            const [step, setStep] = useState(1); 
+            
+            // 新增：答案輸入狀態
+            const [userAnswer, setUserAnswer] = useState("");
+            const [isAnswerCorrect, setIsAnswerCorrect] = useState(false);
+
+            // 自訂題目輸入狀態
+            const [customInput, setCustomInput] = useState({ total: '', target: '' });
+
+            // 決定當前使用的題目
+            const problem = mode === 'playing' && customProblem 
+                ? customProblem 
+                : standardProblems[currentProblemIdx];
+
+            // 初始化題目
+            useEffect(() => {
+                if (mode === 'playing' || (!isHome && mode === 'standard')) {
+                    resetProblem();
+                }
+            }, [currentProblemIdx, customProblem, mode, isHome]);
+
+            const resetProblem = () => {
+                if (!problem) return;
+                setItemsStatus(new Array(problem.total).fill(false));
+                setFeedback("");
+                setStep(1);
+                setShowAbstractOverlay(false);
+                setUserAnswer(""); // 重置使用者輸入
+                setIsAnswerCorrect(false); // 重置答題狀態
+            };
+
+            const goHome = () => {
+                setIsHome(true);
+                setMode("standard");
+                setStep(1);
+                setFeedback("");
+                setUserAnswer("");
+            };
+
+            // 標準模式開始
+            const startStandardGame = () => {
+                if (!userName.trim()) {
+                    setFeedback("請先輸入你的名字喔！");
+                    setTimeout(() => setFeedback(""), 2000);
+                    return;
+                }
+                setMode("standard");
+                setIsHome(false);
+                setCurrentProblemIdx(0);
+            };
+
+            // 進入自學模式設定頁
+            const enterCustomSetup = () => {
+                if (!userName.trim()) {
+                    setFeedback("請先輸入你的名字喔！");
+                    setTimeout(() => setFeedback(""), 2000);
+                    return;
+                }
+                setMode("custom_setup");
+                setIsHome(false);
+                setCustomInput({ total: '', target: '' });
+            };
+
+            // 確認自訂題目並開始
+            const startCustomGame = () => {
+                const total = parseInt(customInput.total);
+                const target = parseInt(customInput.target);
+
+                // 驗證邏輯
+                if (isNaN(total) || isNaN(target)) {
+                    setFeedback("請輸入數字喔！");
+                    return;
+                }
+                if (total > 30) {
+                    setFeedback("數字太大了，試試 30 以下的數字吧！");
+                    return;
+                }
+                if (total <= target) {
+                    setFeedback("原有數量必須大於拿走數量！(例如：8 和 3)");
+                    return;
+                }
+                if (target <= 0) {
+                    setFeedback("至少要拿走 1 個喔！");
+                    return;
+                }
+
+                // 建立自訂題目物件
+                const newCustomProblem = {
+                    id: 999,
+                    title: `${userName}的自訂題目`,
+                    itemParams: { name: "星星", icon: "⭐", color: "bg-purple-100", border: "border-purple-400" },
+                    total: total,
+                    subtractTarget: target,
+                    unit: "顆"
+                };
+
+                setCustomProblem(newCustomProblem);
+                setMode("playing");
+                setFeedback("");
+            };
+
+            const handleItemClick = (index) => {
+                if (step !== 2) return;
+                
+                const newStatus = [...itemsStatus];
+                const currentTaken = newStatus.filter(x => x).length;
+                
+                if (!newStatus[index]) {
+                // Trying to take
+                if (currentTaken < problem.subtractTarget) {
+                    newStatus[index] = true;
+                } else {
+                    setFeedback(`只需要拿走 ${problem.subtractTarget} ${problem.unit}哦！`);
+                    setTimeout(() => setFeedback(""), 2000);
+                    return;
+                }
+                } else {
+                // Trying to put back
+                newStatus[index] = false;
+                }
+                
+                setItemsStatus(newStatus);
+
+                const newTakenCount = newStatus.filter(x => x).length;
+                if (newTakenCount === problem.subtractTarget) {
+                    // 完成拿取步驟，進入算式填寫
+                    setFeedback("做得好！現在請完成下面的算式。");
+                    setTimeout(() => {
+                        setFeedback(""); // 清除提示，避免干擾下一步
+                        setStep(3);
+                    }, 1500);
+                }
+            };
+
+            const checkUserAnswer = () => {
+                const val = parseInt(userAnswer);
+                const correctVal = problem.total - problem.subtractTarget;
+
+                if (val === correctVal) {
+                    setIsAnswerCorrect(true);
+                    setFeedback(`答對了！剩下 ${correctVal} ${problem.unit}。真棒！🎉`);
+                } else {
+                    setFeedback("答案不對喔，再數一數上面剩下的圖案有幾個？");
+                    setTimeout(() => setFeedback(""), 3000);
+                }
+            };
+
+            const takenCount = itemsStatus ? itemsStatus.filter(x => x).length : 0;
+            const remainingCount = problem ? problem.total - takenCount : 0;
+
+            // Render Helpers
+            const ProgressBar = () => (
+                <div className="flex justify-center mb-6 space-x-2">
+                {[1, 2, 3].map((s) => (
+                    <div 
+                    key={s} 
+                    className={`h-3 flex-1 rounded-full transition-colors duration-500 ${step >= s ? 'bg-green-500' : 'bg-gray-200'}`}
+                    />
+                ))}
+                </div>
+            );
+
+            // --- 主頁面 ---
+            if (isHome) {
+                return (
+                    <div className="max-w-2xl mx-auto p-4 bg-gray-50 min-h-screen font-sans flex flex-col items-center justify-center">
+                    <div className="bg-white p-8 rounded-3xl shadow-xl text-center max-w-lg w-full border-4 border-blue-100 animate-in">
+                        <h1 className="text-5xl font-bold text-blue-600 mb-2 tracking-tight">🧮 減法小幫手</h1>
+                        <p className="text-xl text-gray-500 mb-8 font-medium">快樂學習棒形圖，輕鬆學減法！</p>
+                        
+                        <div className="flex justify-center gap-6 mb-8">
+                            <span className="text-6xl animate-bounce delay-100 cursor-default">🍦</span>
+                            <span className="text-6xl animate-bounce delay-200 cursor-default">🚗</span>
+                            <span className="text-6xl animate-bounce delay-300 cursor-default">⭐</span>
+                        </div>
+
+                        {/* 姓名輸入區 */}
+                        <div className="mb-8 text-left">
+                            <label className="block text-gray-700 font-bold mb-2 ml-1">請輸入你的名字開始遊戲：</label>
+                            <div className="relative">
+                                <div className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400">
+                                    <User size={24} />
+                                </div>
+                                <input 
+                                    type="text" 
+                                    value={userName}
+                                    onChange={(e) => setUserName(e.target.value)}
+                                    placeholder="例如：小明"
+                                    className="w-full pl-12 pr-4 py-3 rounded-xl border-2 border-gray-300 focus:border-blue-500 focus:ring focus:ring-blue-200 transition-all text-lg"
+                                />
+                            </div>
+                            {feedback && <p className="text-red-500 mt-2 ml-1 text-sm font-bold">{feedback}</p>}
+                        </div>
+
+                        <div className="space-y-4">
+                            <button 
+                                onClick={startStandardGame}
+                                className="w-full py-4 bg-green-500 text-white text-2xl rounded-2xl shadow-lg hover:bg-green-600 hover:shadow-xl hover:-translate-y-1 transition-all font-bold flex items-center justify-center gap-3"
+                            >
+                                開始遊戲 <ArrowRight size={32} strokeWidth={3} />
+                            </button>
+                            
+                            <button 
+                                onClick={enterCustomSetup}
+                                className="w-full py-4 bg-purple-100 text-purple-700 text-2xl rounded-2xl shadow-md hover:bg-purple-200 transition-all font-bold flex items-center justify-center gap-3 border-2 border-purple-200"
+                            >
+                                <Settings size={28} /> 自學模式 (自訂題目)
+                            </button>
+                        </div>
+                    </div>
+                    </div>
+                );
+            }
+
+            // --- 自學模式設定頁面 ---
+            if (mode === "custom_setup") {
+                return (
+                    <div className="max-w-2xl mx-auto p-4 bg-gray-50 min-h-screen font-sans flex flex-col items-center justify-center">
+                        <div className="bg-white p-8 rounded-3xl shadow-xl w-full border-4 border-purple-200 animate-in">
+                            <div className="flex items-center mb-6">
+                                <button onClick={goHome} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 mr-4">
+                                    <Home size={24} />
+                                </button>
+                                <h2 className="text-3xl font-bold text-purple-800">🛠️ 設計你的題目</h2>
+                            </div>
+
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-lg font-bold text-gray-700 mb-2">1. 原有多少個？(最大 30)</label>
+                                    <input 
+                                        type="number" 
+                                        value={customInput.total}
+                                        onChange={(e) => setCustomInput({...customInput, total: e.target.value})}
+                                        placeholder="輸入數字 (例如: 8)"
+                                        className="w-full p-4 text-2xl border-2 border-gray-300 rounded-xl focus:border-purple-500 outline-none"
+                                    />
+                                </div>
+
+                                <div className="flex justify-center text-gray-400">
+                                    <Minus size={32} />
+                                </div>
+
+                                <div>
+                                    <label className="block text-lg font-bold text-gray-700 mb-2">2. 拿走多少個？</label>
+                                    <input 
+                                        type="number" 
+                                        value={customInput.target}
+                                        onChange={(e) => setCustomInput({...customInput, target: e.target.value})}
+                                        placeholder="輸入數字 (例如: 3)"
+                                        className="w-full p-4 text-2xl border-2 border-gray-300 rounded-xl focus:border-purple-500 outline-none"
+                                    />
+                                </div>
+
+                                {feedback && (
+                                    <div className="p-4 bg-red-50 text-red-600 rounded-xl flex items-center gap-2 font-bold animate-pulse">
+                                        <Info size={20} /> {feedback}
+                                    </div>
+                                )}
+
+                                <button 
+                                    onClick={startCustomGame}
+                                    className="w-full py-4 bg-purple-600 text-white text-2xl rounded-2xl shadow-lg hover:bg-purple-700 transition-all font-bold mt-4"
+                                >
+                                    開始自訂練習
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // --- 遊戲進行中畫面 (標準 或 自訂) ---
+            return (
+                <div className="max-w-2xl mx-auto p-4 bg-gray-50 min-h-screen font-sans">
+                {/* Header */}
+                <header className="bg-white p-4 rounded-xl shadow-sm mb-6 flex justify-between items-center">
+                    <div className="flex items-center gap-3">
+                        <button 
+                        onClick={goHome}
+                        className="p-2 bg-gray-100 rounded-lg hover:bg-gray-200 text-gray-600 transition-colors border border-gray-200"
+                        title="返回主頁"
+                        >
+                        <Home size={24} />
+                        </button>
+                        <div className="flex flex-col">
+                            <h1 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                                減法小幫手
+                            </h1>
+                            <span className="text-xs text-gray-400 font-bold">學員：{userName}</span>
+                        </div>
+                    </div>
+                    <div className="flex gap-2">
+                        {/* 只有在 Step 3 且答對時才顯示切換題目的按鈕 */}
+                        {isAnswerCorrect && mode === 'standard' && (
+                            <button 
+                                onClick={() => {
+                                    resetProblem();
+                                    setCurrentProblemIdx((prev) => (prev + 1) % standardProblems.length);
+                                }}
+                                className="px-4 py-2 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 font-bold flex items-center gap-2"
+                            >
+                                下一題 <ArrowRight size={18} />
+                            </button>
+                        )}
+                        {isAnswerCorrect && mode === 'playing' && (
+                            <button 
+                                onClick={enterCustomSetup}
+                                className="px-4 py-2 bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200 font-bold flex items-center gap-2"
+                            >
+                                重設題目 <Settings size={18} />
+                            </button>
+                        )}
+                    </div>
+                </header>
+
+                <ProgressBar />
+
+                {/* Step 1: Question Reading */}
+                <div className={`transition-all duration-500 ${step === 1 ? 'opacity-100' : 'opacity-60'}`}>
+                    <div className="bg-white p-6 rounded-2xl shadow-md mb-6 border-l-8 border-blue-500 relative overflow-hidden">
+                        <div className="relative z-10">
+                            <h2 className="text-xl text-gray-600 mb-2">題目：</h2>
+                            <p className="text-3xl font-bold leading-relaxed text-gray-800">
+                                {problem.title}原有 
+                                <span className="mx-2 inline-block px-3 py-1 bg-green-100 text-green-700 rounded-lg border-2 border-green-300 transform scale-110">
+                                    {problem.total}
+                                </span>
+                                {problem.unit}，
+                                <br/>
+                                拿走了
+                                <span className="mx-2 inline-block px-3 py-1 bg-red-100 text-red-600 rounded-lg border-2 border-red-300 transform scale-110">
+                                    {problem.subtractTarget}
+                                </span>
+                                {problem.unit}。
+                                <br/>
+                                <span className="text-gray-500 text-2xl mt-2 block">還有多少{problem.unit}？</span>
+                            </p>
+                        </div>
+                        
+                        {step === 1 && (
+                            <div className="mt-6 flex justify-end">
+                                <button 
+                                    onClick={() => setStep(2)}
+                                    className="px-8 py-3 bg-blue-500 text-white text-xl rounded-full shadow-lg hover:bg-blue-600 hover:scale-105 transition-transform flex items-center animate-bounce"
+                                >
+                                    開始做題 <ArrowRight className="ml-2" />
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Main Interactive Area */}
+                {(step >= 2) && (
+                    <div className="space-y-6">
+                        
+                        {/* Control Panel for Visual Aids */}
+                        <div className="flex justify-center space-x-4 mb-2">
+                            <label className="flex items-center space-x-2 bg-white px-4 py-2 rounded-full shadow-sm cursor-pointer hover:bg-gray-50">
+                                <input 
+                                    type="checkbox" 
+                                    checked={showAbstractOverlay}
+                                    onChange={(e) => setShowAbstractOverlay(e.target.checked)}
+                                    className="w-5 h-5 text-blue-600 rounded"
+                                />
+                                <span className="text-gray-700 font-bold">顯示括號提示</span>
+                            </label>
+                            <label className="flex items-center space-x-2 bg-white px-4 py-2 rounded-full shadow-sm cursor-pointer hover:bg-gray-50">
+                                <input 
+                                    type="checkbox" 
+                                    checked={showNumberBond}
+                                    onChange={(e) => setShowNumberBond(e.target.checked)}
+                                    className="w-5 h-5 text-pink-600 rounded"
+                                />
+                                <span className="text-gray-700 font-bold">顯示數字組合</span>
+                            </label>
+                        </div>
+
+                        {/* THE INTERACTIVE BAR MODEL */}
+                        <div className="bg-white p-8 rounded-3xl shadow-lg border-2 border-gray-100 relative select-none">
+                            
+                            {/* Instruction Text */}
+                            <div className="text-center mb-6">
+                                {step === 2 ? (
+                                    <p className="text-2xl text-red-500 font-bold bg-red-50 inline-block px-6 py-2 rounded-full border border-red-200">
+                                        👇 請點擊圖案，拿走 {problem.subtractTarget} {problem.unit}
+                                    </p>
+                                ) : (
+                                    <p className="text-2xl text-green-600 font-bold bg-green-50 inline-block px-6 py-2 rounded-full border border-green-200">
+                                        請在下面輸入剩下的數量 👇
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Abstract Overlay: Top Bracket (Whole) */}
+                            {showAbstractOverlay && (
+                                <div className="absolute top-4 left-8 right-8 flex flex-col items-center pointer-events-none">
+                                    <div className="text-2xl font-bold text-gray-500 bg-white px-2 -mb-3 z-10">全部: {problem.total}</div>
+                                    <div className="w-full h-4 border-t-4 border-l-4 border-r-4 border-gray-300 rounded-t-xl"></div>
+                                </div>
+                            )}
+
+                            {/* Grid Container for Items */}
+                            <div className={`
+                                grid grid-cols-5 gap-4 p-6 rounded-2xl transition-all duration-300
+                                ${problem.itemParams.color} ${problem.itemParams.border} border-4
+                                min-h-[200px] mt-6 relative
+                            `}>
+                                {itemsStatus.map((isTaken, idx) => (
+                                    <button
+                                        key={idx}
+                                        onClick={() => handleItemClick(idx)}
+                                        disabled={step === 3}
+                                        className={`
+                                            relative aspect-square flex items-center justify-center text-4xl sm:text-5xl rounded-xl
+                                            transition-all duration-300 transform
+                                            ${isTaken 
+                                                ? 'bg-red-100 border-2 border-red-400 scale-90 opacity-60 grayscale' 
+                                                : 'bg-white border-2 border-white shadow-sm hover:scale-110 hover:shadow-md cursor-pointer'
+                                            }
+                                        `}
+                                    >
+                                        {problem.itemParams.icon}
+                                        {/* Visual Feedback for Taking Away */}
+                                        {isTaken && (
+                                            <div className="absolute inset-0 flex items-center justify-center text-red-600 animate-in fade-in zoom-in duration-200">
+                                                <X size={48} strokeWidth={4} />
+                                            </div>
+                                        )}
+                                        {/* Number for counting help */}
+                                        <span className="absolute bottom-1 right-2 text-xs text-gray-400 font-mono">
+                                            {idx + 1}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Abstract Overlay: Bottom Brackets (Parts) */}
+                            {showAbstractOverlay && (
+                                <div className="flex mt-2 px-2 pointer-events-none">
+                                    <div className="flex-grow flex flex-col items-center pr-1" style={{ flex: remainingCount }}>
+                                        <div className="w-full h-4 border-b-4 border-l-4 border-r-4 border-green-400 rounded-b-xl mb-1"></div>
+                                        {/* 這裡如果還沒答對，就顯示問號，答對才顯示數字 */}
+                                        <div className="text-xl font-bold text-green-600 bg-white px-2">剩下: {isAnswerCorrect ? remainingCount : '?'}</div>
+                                    </div>
+                                    <div className="flex-grow flex flex-col items-center pl-1" style={{ flex: Math.max(takenCount, 1) }}>
+                                        <div className="w-full h-4 border-b-4 border-l-4 border-r-4 border-red-400 rounded-b-xl mb-1"></div>
+                                        <div className="text-xl font-bold text-red-500 bg-white px-2">拿走: {takenCount}</div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Feedback Message */}
+                        {feedback && (
+                            <div className={`text-center animate-bounce p-4 rounded-xl font-bold text-xl ${isAnswerCorrect ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                                {feedback}
+                            </div>
+                        )}
+
+                        {/* Number Bond Visualization */}
+                        {showNumberBond && (
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex justify-center items-center gap-4 sm:gap-12">
+                                <div className="text-center">
+                                    <div className="w-20 h-20 rounded-full border-4 border-gray-800 flex items-center justify-center text-3xl font-bold bg-gray-100">
+                                        {problem.total}
+                                    </div>
+                                    <p className="mt-2 text-gray-500 font-bold">整體</p>
+                                </div>
+                                
+                                <div className="flex flex-col gap-8">
+                                    <div className="w-16 h-0.5 bg-gray-400 rotate-[-30deg] relative top-4"></div>
+                                    <div className="w-16 h-0.5 bg-gray-400 rotate-[30deg] relative bottom-4"></div>
+                                </div>
+
+                                <div className="flex flex-col gap-6">
+                                    <div className="text-center">
+                                        <div className="w-16 h-16 rounded-full border-4 border-red-400 flex items-center justify-center text-2xl font-bold bg-red-50 text-red-600">
+                                            {takenCount}
+                                        </div>
+                                        <p className="mt-1 text-xs text-red-500 font-bold">拿走</p>
+                                    </div>
+                                    <div className="text-center">
+                                        <div className="w-16 h-16 rounded-full border-4 border-green-500 flex items-center justify-center text-2xl font-bold bg-green-50 text-green-700">
+                                            {isAnswerCorrect ? remainingCount : '?'}
+                                        </div>
+                                        <p className="mt-1 text-xs text-green-600 font-bold">剩下</p>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Step 3: Equation Building */}
+                        {step === 3 && (
+                            <div className="bg-blue-50 p-8 rounded-3xl border-2 border-blue-200 animate-in slide-in-from-bottom duration-500">
+                                <h3 className="text-center text-xl text-blue-800 font-bold mb-6">填寫算式與答案</h3>
+                                <div className="flex flex-wrap items-center justify-center gap-4 text-3xl sm:text-5xl font-bold text-gray-700">
+                                    {/* Box 1: Total */}
+                                    <div className="flex flex-col items-center">
+                                        <span className="text-sm text-gray-400 mb-1">原有</span>
+                                        <div className="w-20 h-24 bg-white border-4 border-gray-300 rounded-xl flex items-center justify-center shadow-inner">
+                                            {problem.total}
+                                        </div>
+                                    </div>
+
+                                    <Minus size={48} className="text-gray-400" />
+
+                                    {/* Box 2: Taken */}
+                                    <div className="flex flex-col items-center">
+                                        <span className="text-sm text-red-400 mb-1">拿走</span>
+                                        <div className="w-20 h-24 bg-white border-4 border-red-300 text-red-500 rounded-xl flex items-center justify-center shadow-inner">
+                                            {takenCount}
+                                        </div>
+                                    </div>
+
+                                    <span className="text-gray-400">=</span>
+
+                                    {/* Box 3: Remaining (Input or Reveal) */}
+                                    <div className="flex flex-col items-center">
+                                        <span className="text-sm text-green-500 mb-1">剩下</span>
+                                        {isAnswerCorrect ? (
+                                            <div className="w-24 h-24 bg-white border-4 border-green-500 text-green-600 rounded-xl flex items-center justify-center shadow-lg relative animate-bounce">
+                                                {remainingCount}
+                                                <div className="absolute -top-3 -right-3 bg-green-500 text-white rounded-full p-1">
+                                                    <Check size={32} />
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="relative">
+                                                <input 
+                                                    type="number"
+                                                    value={userAnswer}
+                                                    onChange={(e) => setUserAnswer(e.target.value)}
+                                                    onKeyDown={(e) => e.key === 'Enter' && checkUserAnswer()}
+                                                    className="w-24 h-24 text-center text-4xl font-bold border-4 border-blue-400 rounded-xl focus:border-blue-600 focus:ring-4 focus:ring-blue-200 outline-none bg-white"
+                                                    placeholder="?"
+                                                    autoFocus
+                                                />
+                                                <button 
+                                                    onClick={checkUserAnswer}
+                                                    className="absolute -bottom-14 left-1/2 transform -translate-x-1/2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-bold py-2 px-4 rounded-full shadow-md whitespace-nowrap"
+                                                >
+                                                    檢查
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Navigation Buttons (Only appear when correct) */}
+                                {isAnswerCorrect && (
+                                    <div className="mt-12 text-center flex justify-center gap-4 animate-in slide-in-from-bottom">
+                                        <button 
+                                            onClick={goHome}
+                                            className="bg-gray-500 hover:bg-gray-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg transform transition hover:scale-105 flex items-center gap-2"
+                                        >
+                                            <Home size={24} /> 主頁
+                                        </button>
+                                        
+                                        {mode === 'standard' ? (
+                                            <button 
+                                                onClick={() => {
+                                                    resetProblem();
+                                                    setCurrentProblemIdx((prev) => (prev + 1) % standardProblems.length);
+                                                }}
+                                                className="bg-green-500 hover:bg-green-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg transform transition hover:scale-105 flex items-center gap-2"
+                                            >
+                                                下一題 <ArrowRight size={24} />
+                                            </button>
+                                        ) : (
+                                            <button 
+                                                onClick={enterCustomSetup}
+                                                className="bg-purple-500 hover:bg-purple-600 text-white text-xl font-bold py-3 px-8 rounded-full shadow-lg transform transition hover:scale-105 flex items-center gap-2"
+                                            >
+                                                再出一題 <Settings size={24} />
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
+                
+                <div className="h-20"></div> {/* Spacer */}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SubtractionTool />);
+    </script>
+</body>
+</html>
